@@ -1,4 +1,3 @@
-###############################################################################
 import time
 import itertools
 import threading
@@ -32,6 +31,3 @@ def run_spinner():
     stop_event = threading.Event()
     threading.Thread(target=spinner, args=(stop_event,)).start()
     return stop_event
-
-
-###############################################################################

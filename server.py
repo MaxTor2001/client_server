@@ -1,41 +1,85 @@
+import socket
+import os
 from spinners import run_spinner
 from connection_printer import print_connection_info
-import socket
-import os, time
+
 
 CLEAR = "cls" if os.name == "nt" else "clear"
-os.system(CLEAR)
+IPv = socket.AF_INET
+SOCK_TYPE = socket.SOCK_STREAM
+HOST = "192.168.50.200"  # указать IP-адрес своего сервера
+PORT = 8080
+CONNECTIONS = 1
+CLIENT_TIMEOUT = 3
+
 # os.system("ipconfig") # запустить если не знаешь свой IP-адрес
 
-s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
 
-s.bind(("192.168.50.200", 8080))
-s.listen(10)
-stop_event = run_spinner()  # Запуск spinner
-conn, addr = s.accept()
-stop_event.set()
+def get_request(conn: socket.socket, addr: tuple):
+    data = b""
+    stop_event = run_spinner()  # Запуск spinner
+    conn.settimeout(3)
+    stop_event.set()
+    print_connection_info(conn, addr)  # Print connection info once
+    while not data.endswith(b"\r\n\r\n"):
+        try:
+            chunk = conn.recv(1024)
+            if not chunk:
+                data = b""
+                return data
 
-print_connection_info(conn, addr)  # Print connection info once
+        except TimeoutError as e:
+            print(f"{e}, client - {addr}")
+            data = b""
+            return data
 
-data = b""
-while not data.endswith(b"\r\n\r\n"):
+        except socket.error as e:
+            print(f"Socket error: {e}, client - {addr}")
+            data = b""
+            return data
+    return data
+
+
+def send_response(conn: socket.socket, addr: tuple):
+    conn.sendall(b"OK!\r\n\r\n")
+    print(f"This connection closed with client \033[92m{addr}\033[0m")
+
+
+def handle_connections(conn: socket.socket, addr: tuple):
     try:
-        chunk = conn.recv(1024)
-        if not chunk:  
-            break
-        data += chunk
+        data = get_request(conn, addr)
+        if not data:
+            raise ConnectionError
+        send_response(conn, addr)
+        if data:
+            print("Received Data:")
+            try:
+                print(f"📨 {data.decode()}")
+            except UnicodeDecodeError:
+                print(f"📨 {data}")
+    except (ConnectionAbortedError, BrokenPipeError, ConnectionResetError) as e:
+        print("Connection was reset...")
     except KeyboardInterrupt:
-        print("\nServer stopped")
-        break
+        print("\nServer stopped, please restart server")
+        conn.close()
+    finally:
+        conn.close()
 
-print("Received Data:")
-try:
-    print(f"📨 \033[35m{data.decode()}\033[0m")  # data - полученные данные
-except UnicodeDecodeError:
-    print(f"📨 \033[35m{data.decode()}\033[0m")  # data - полученные данные
 
-if conn:
-    text = "Не приветкай мне тут!!!"
-    conn.sendall(text.encode()) 
-    conn.close()
-s.close()
+def get_connections(sock: socket.socket):
+    while True:
+        conn, addr = sock.accept()
+        conn.settimeout(CLIENT_TIMEOUT)
+        handle_connections(conn, addr)
+
+
+def main():
+    os.system(CLEAR)
+    with socket.socket(IPv, SOCK_TYPE) as sock:
+        sock.bind((HOST, PORT))
+        sock.listen(CONNECTIONS)
+        get_connections(sock)
+
+
+if __name__ == "__main__":
+    main()
